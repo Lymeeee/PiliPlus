@@ -1,0 +1,155 @@
+name: Build for Linux ARM64 (Fedora RPM)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (optional; if set, publishes RPM to GitHub Releases)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux-arm64-fedora:
+    name: Release Linux ARM64 Fedora RPM
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+          cache: true
+
+      - name: Set and Extract version
+        shell: pwsh
+        run: lib/scripts/build.ps1
+
+      - name: Apply Patch
+        shell: pwsh
+        run: lib/scripts/patch.ps1 Linux
+
+      - name: Build & Package Fedora aarch64 RPM
+        env:
+          PKG_VERSION: ${{ env.version }}
+        run: |
+          PUB_DIR="${PUB_CACHE:-$HOME/.pub-cache}"
+          docker run --rm \
+            -v "$PWD:/work" \
+            -v "$FLUTTER_ROOT:$FLUTTER_ROOT" \
+            -v "$PUB_DIR:/root/.pub-cache" \
+            -e "PATH=$FLUTTER_ROOT/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
+            -e "PUB_CACHE=/root/.pub-cache" \
+            -e "PKG_VERSION=$PKG_VERSION" \
+            -w /work \
+            fedora:44 \
+            bash -euo pipefail -c '
+              dnf install -y \
+                "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm"
+              dnf install -y \
+                gtk3-devel webkit2gtk4.1-devel alsa-lib-devel mpv-libs-devel \
+                clang cmake ninja-build git rpm-build desktop-file-utils
+
+              git config --global --add safe.directory "*"
+              flutter build linux --release --dart-define-from-file=pili_release.json --no-pub
+
+              BUNDLE_DIR="build/linux/arm64/release/bundle"
+              [ -d "$BUNDLE_DIR" ]
+
+              tar -zcvf "PiliPlus_linux_${PKG_VERSION}_aarch64.tar.gz" -C "$BUNDLE_DIR" .
+
+              RPM_BUILD_ROOT="$PWD/rpm_build"
+              mkdir -p "$RPM_BUILD_ROOT"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+
+              DATE="$(date "+%a %b %d %Y")"
+              SRC_DIR="$PWD/piliplus-${PKG_VERSION}"
+              mkdir -p "$SRC_DIR/bundle" "$SRC_DIR/assets"
+              cp -r "$BUNDLE_DIR"/* "$SRC_DIR/bundle/"
+              cp assets/linux/com.example.piliplus.desktop "$SRC_DIR/assets/com.example.piliplus.desktop"
+              cp assets/images/logo/logo.png "$SRC_DIR/assets/piliplus.png"
+              tar -zcf "$RPM_BUILD_ROOT/SOURCES/piliplus-${PKG_VERSION}.tar.gz" -C "$PWD" "piliplus-${PKG_VERSION}"
+
+              cat > "$RPM_BUILD_ROOT/SPECS/piliplus.spec" <<EOF
+          Name:           piliplus
+          Version:        ${PKG_VERSION}
+          Release:        1%{?dist}
+          Summary:        PiliPlus Linux Version
+          License:        GPL-3.0
+          Source0:        piliplus-${PKG_VERSION}.tar.gz
+          Requires:       desktop-file-utils, hicolor-icon-theme
+
+          %description
+          使用 Flutter 开发的 BiliBili 第三方客户端
+
+          %prep
+          %setup -q -n piliplus-${PKG_VERSION}
+
+          %build
+
+          %install
+          mkdir -p %{buildroot}/opt/PiliPlus
+          cp -r bundle/* %{buildroot}/opt/PiliPlus/
+
+          chmod 755 %{buildroot}/opt/PiliPlus/piliplus
+          mkdir -p %{buildroot}/usr/bin
+          ln -sf /opt/PiliPlus/piliplus %{buildroot}/usr/bin/piliplus
+
+          mkdir -p %{buildroot}/usr/share/applications
+          install -m 644 assets/com.example.piliplus.desktop %{buildroot}/usr/share/applications/com.example.piliplus.desktop
+
+          mkdir -p %{buildroot}/usr/share/icons/hicolor/512x512/apps
+          install -m 644 assets/piliplus.png %{buildroot}/usr/share/icons/hicolor/512x512/apps/piliplus.png
+
+          %post
+          update-desktop-database -q || true
+          gtk-update-icon-cache -q -t -f %{_datadir}/icons/hicolor || true
+
+          %postun
+          update-desktop-database -q || true
+          gtk-update-icon-cache -q -t -f %{_datadir}/icons/hicolor || true
+
+          %files
+          /opt/PiliPlus
+          /usr/bin/piliplus
+          /usr/share/applications/com.example.piliplus.desktop
+          /usr/share/icons/hicolor/512x512/apps/piliplus.png
+
+          %changelog
+          * ${DATE} - ${PKG_VERSION}-1
+          - Initial ARM64 Fedora RPM build
+          EOF
+
+              rpmbuild --define "_topdir $RPM_BUILD_ROOT" -bb "$RPM_BUILD_ROOT/SPECS/piliplus.spec"
+              find "$RPM_BUILD_ROOT/RPMS" -name "*.rpm" -exec mv {} "PiliPlus_linux_${PKG_VERSION}_aarch64.rpm" \;
+            '
+
+      - name: Release
+        if: ${{ github.event.inputs.tag != '' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag }}
+          name: ${{ github.event.inputs.tag }}
+          files: |
+            PiliPlus_linux_*_aarch64.tar.gz
+            PiliPlus_linux_*_aarch64.rpm
+
+      - name: Upload Linux ARM64 Fedora RPM
+        uses: actions/upload-artifact@v4
+        with:
+          name: Linux_rpm_aarch64_package
+          path: PiliPlus_linux_*_aarch64.rpm
+
+      - name: Upload Linux ARM64 tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: Linux_targz_aarch64_package
+          path: PiliPlus_linux_*_aarch64.tar.gz

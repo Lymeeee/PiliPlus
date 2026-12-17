@@ -23,12 +23,41 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup flutter
-        uses: subosito/flutter-action@v2
+      - name: Read Flutter version
+        id: flutter_ver
+        run: |
+          ver=$(grep -E '^\s*flutter:' pubspec.yaml | head -n1 | awk '{print $2}' | tr -d "\"'")
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Flutter SDK
+        id: cache_flutter
+        uses: actions/cache@v4
         with:
-          channel: stable
-          flutter-version-file: pubspec.yaml
-          cache: true
+          path: ${{ runner.tool_cache }}/flutter
+          key: flutter-linux-arm64-${{ steps.flutter_ver.outputs.version }}
+
+      - name: Cache pub dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-linux-arm64-${{ hashFiles('pubspec.lock') }}
+          restore-keys: |
+            pub-linux-arm64-
+
+      - name: Setup Flutter (ARM64 git)
+        run: |
+          FLUTTER_DIR="${{ runner.tool_cache }}/flutter"
+          if [ ! -d "$FLUTTER_DIR/.git" ]; then
+            rm -rf "$FLUTTER_DIR"
+            git clone --depth 1 --branch "${{ steps.flutter_ver.outputs.version }}" \
+              https://github.com/flutter/flutter.git "$FLUTTER_DIR"
+          else
+            git -C "$FLUTTER_DIR" checkout -- .
+          fi
+          echo "FLUTTER_ROOT=$FLUTTER_DIR" >> "$GITHUB_ENV"
+          echo "$FLUTTER_DIR/bin" >> "$GITHUB_PATH"
+          "$FLUTTER_DIR/bin/flutter" --version
+          "$FLUTTER_DIR/bin/flutter" precache --linux --no-android --no-ios --no-web --no-macos --no-windows --no-fuchsia
 
       - name: Set and Extract version
         shell: pwsh

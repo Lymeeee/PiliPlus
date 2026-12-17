@@ -109,6 +109,8 @@ jobs:
               tar -zcf "$RPM_BUILD_ROOT/SOURCES/piliplus-${PKG_VERSION}.tar.gz" -C "$PWD" "piliplus-${PKG_VERSION}"
 
               cat > "$RPM_BUILD_ROOT/SPECS/piliplus.spec" <<EOF
+          %global debug_package %{nil}
+
           Name:           piliplus
           Version:        ${PKG_VERSION}
           Release:        1%{?dist}

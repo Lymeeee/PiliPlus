@@ -86,7 +86,8 @@ jobs:
                 "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm"
               dnf install -y \
                 gtk3-devel webkit2gtk4.1-devel alsa-lib-devel mpv-libs-devel \
-                clang cmake ninja-build git rpm-build desktop-file-utils
+                clang cmake ninja-build git rpm-build desktop-file-utils \
+                which xz unzip findutils file
 
               git config --global --add safe.directory "*"
               flutter build linux --release --dart-define-from-file=pili_release.json --no-pub

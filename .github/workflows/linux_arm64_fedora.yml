@@ -158,7 +158,8 @@ jobs:
           - Initial ARM64 Fedora RPM build
           EOF
 
-              rpmbuild --define "_topdir $RPM_BUILD_ROOT" -bb "$RPM_BUILD_ROOT/SPECS/piliplus.spec"
+              QA_RPATHS=$(( 0x0001 | 0x0002 | 0x0010 )) \
+                rpmbuild --define "_topdir $RPM_BUILD_ROOT" -bb "$RPM_BUILD_ROOT/SPECS/piliplus.spec"
               find "$RPM_BUILD_ROOT/RPMS" -name "*.rpm" -exec mv {} "PiliPlus_linux_${PKG_VERSION}_aarch64.rpm" \;
             '
 

@@ -75,9 +75,9 @@ jobs:
           docker run --rm \
             -v "$PWD:/work" \
             -v "$FLUTTER_ROOT:$FLUTTER_ROOT" \
-            -v "$PUB_DIR:/root/.pub-cache" \
+            -v "$PUB_DIR:$PUB_DIR" \
             -e "PATH=$FLUTTER_ROOT/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
-            -e "PUB_CACHE=/root/.pub-cache" \
+            -e "PUB_CACHE=$PUB_DIR" \
             -e "PKG_VERSION=$PKG_VERSION" \
             -w /work \
             fedora:44 \

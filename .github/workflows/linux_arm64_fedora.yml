@@ -67,6 +67,14 @@ jobs:
         shell: pwsh
         run: lib/scripts/patch.ps1 Linux
 
+      - name: Patch media_kit_video EGL fallback for Flutter 3.38+
+        run: |
+          PUB_DIR="${PUB_CACHE:-$HOME/.pub-cache}"
+          if ! ls "$PUB_DIR"/git/media-kit-*/media_kit_video/linux/video_output.cc >/dev/null 2>&1; then
+            flutter pub get
+          fi
+          python3 .github/scripts/patch_media_kit_egl.py "$PUB_DIR"
+
       - name: Build & Package Fedora aarch64 RPM
         env:
           PKG_VERSION: ${{ env.version }}
